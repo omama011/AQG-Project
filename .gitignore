@@ -1,0 +1,6 @@
+/.venv
+/uploads/
+main_st.py
+.env
+__pycache__/
+*.py[cod]
