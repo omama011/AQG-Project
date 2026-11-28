@@ -3,12 +3,13 @@ import json
 import logging
 from typing import Literal
 import time
-from ollama import chat
+# from ollama import chat  # Uncomment with the retained Ollama call to use local inference.
+from groq import Groq
 from pydantic import BaseModel, Field, ValidationError, model_validator
+from config import Config
 
 
-MODEL_NAME = "qwen3:4b"
-#MODEL_NAME="qwen3:1.7b"
+MODEL_NAME = Config.GROQ_MODEL
 logger = logging.getLogger(__name__)
 MAX_OUTPUT_TOKENS = 8192
 
@@ -162,44 +163,58 @@ SOURCE MATERIAL:
 
         while True:
             start_time = time.perf_counter()
-            response = chat(
+            client = Groq(api_key=Config.GROQ_API_KEY)
+
+            # Previous local Ollama request retained for reference:
+            # response = chat(
+            #     model="qwen3:4b",
+            #     messages=messages,
+            #     format=MCQBatch.model_json_schema(),
+            #     think=False,
+            #     options={"temperature": 0, "num_predict": output_limit},
+            # )
+
+            response = client.chat.completions.create(
                 model=self.model_name,
                 messages=messages,
-                format=MCQBatch.model_json_schema(),
-                think=False,
-                options={
-                    "temperature": 0,
-                    "num_predict": output_limit,
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "mcq_batch",
+                        "strict": False,
+                        "schema": MCQBatch.model_json_schema(),
+                    },
                 },
+                temperature=0,
+                max_completion_tokens=output_limit,
             )
             elapsed = time.perf_counter() - start_time
+            choice = response.choices[0]
+            usage = response.usage
 
-            # Ollama reports these durations in nanoseconds.
             logger.info(
-                "MCQ generation model=%s elapsed_s=%.2f load_s=%.2f "
-                "prompt_eval_s=%.2f generation_s=%.2f output_tokens=%s "
-                "output_limit=%s done_reason=%s attempt=%s",
+                "MCQ generation provider=groq model=%s elapsed_s=%.2f "
+                "prompt_tokens=%s completion_tokens=%s output_limit=%s "
+                "finish_reason=%s attempt=%s",
                 self.model_name,
                 elapsed,
-                response.load_duration / 1e9,
-                response.prompt_eval_duration / 1e9,
-                response.eval_duration / 1e9,
-                response.eval_count,
+                usage.prompt_tokens if usage else None,
+                usage.completion_tokens if usage else None,
                 output_limit,
-                response.done_reason,
+                choice.finish_reason,
                 attempt + 1,
             )
 
-            raw_output = response.message.content
+            raw_output = choice.message.content
             if not raw_output:
-                raise ValueError("Ollama returned an empty MCQ response")
+                raise ValueError("Groq returned an empty MCQ response")
 
             try:
                 result = MCQBatch.model_validate_json(raw_output)
             except ValidationError as exc:
                 error_text = str(exc)
                 looks_truncated = (
-                    response.done_reason == "length"
+                    choice.finish_reason == "length"
                     or "EOF" in error_text
                     or "end of input" in error_text.lower()
                 )
@@ -213,16 +228,16 @@ SOURCE MATERIAL:
                     continue
                 if looks_truncated:
                     raise ValueError(
-                        "Ollama stopped before completing the MCQ JSON response. "
+                        "Groq stopped before completing the MCQ JSON response. "
                         "Try generating fewer questions or increase the MCQ output-token limit."
                     ) from exc
                 raise ValueError(
-                    "Ollama returned invalid MCQ JSON. Try generating again."
+                    "Groq returned invalid MCQ JSON. Try generating again."
                 ) from exc
 
             if len(result.questions) != question_count:
                 if (
-                    response.done_reason == "length"
+                    choice.finish_reason == "length"
                     and attempt == 0
                     and output_limit < MAX_OUTPUT_TOKENS
                 ):
@@ -233,9 +248,9 @@ SOURCE MATERIAL:
                         output_limit,
                     )
                     continue
-                if response.done_reason == "length":
+                if choice.finish_reason == "length":
                     raise ValueError(
-                        "Ollama reached the MCQ output-token limit before generating "
+                        "Groq reached the MCQ output-token limit before generating "
                         "all requested questions. Try generating fewer questions."
                     )
 

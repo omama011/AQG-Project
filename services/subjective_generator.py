@@ -1,7 +1,10 @@
 from pydantic import BaseModel, Field, model_validator
 import json
-from ollama import chat
-from pydantic import BaseModel, Field, model_validator
+import logging
+import time
+# from ollama import chat  # Uncomment with the retained Ollama call to use local inference.
+from groq import Groq
+from config import Config
 
 
 class GeneratedSubjectiveQuestion(BaseModel):
@@ -27,7 +30,8 @@ class GeneratedSubjectiveQuestion(BaseModel):
 class SubjectiveQuestionBatch(BaseModel):
     questions: list[GeneratedSubjectiveQuestion]
 
-MODEL_NAME = "qwen3:4b"
+MODEL_NAME = Config.GROQ_MODEL
+logger = logging.getLogger(__name__)
 
 
 class GeneratedSubjectiveQuestion(BaseModel):
@@ -151,21 +155,50 @@ SOURCE MATERIAL:
             },
         ]
 
-        response = chat(
+        client = Groq(api_key=Config.GROQ_API_KEY)
+
+        # Previous local Ollama request retained for reference:
+        # response = chat(
+        #     model="qwen3:4b",
+        #     messages=messages,
+        #     format=SubjectiveQuestionBatch.model_json_schema(),
+        #     think=False,
+        #     options={"temperature": 0},
+        # )
+
+        start_time = time.perf_counter()
+        response = client.chat.completions.create(
             model=self.model_name,
             messages=messages,
-            format=SubjectiveQuestionBatch.model_json_schema(),
-            think=False,
-            options={
-                "temperature": 0,
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "subjective_question_batch",
+                    "strict": False,
+                    "schema": SubjectiveQuestionBatch.model_json_schema(),
+                },
             },
+            temperature=0,
+            max_completion_tokens=8192,
+        )
+        elapsed = time.perf_counter() - start_time
+        choice = response.choices[0]
+        usage = response.usage
+        logger.info(
+            "Subjective generation provider=groq model=%s elapsed_s=%.2f "
+            "prompt_tokens=%s completion_tokens=%s finish_reason=%s",
+            self.model_name,
+            elapsed,
+            usage.prompt_tokens if usage else None,
+            usage.completion_tokens if usage else None,
+            choice.finish_reason,
         )
 
-        raw_output = response.message.content
+        raw_output = choice.message.content
 
         if not raw_output:
             raise ValueError(
-                "Ollama returned an empty response"
+                "Groq returned an empty response"
             )
 
         try:
@@ -176,7 +209,7 @@ SOURCE MATERIAL:
         except Exception as exc:
             raise ValueError(
                 f"Invalid subjective question response "
-                f"from Ollama: {raw_output[:500]}"
+                f"from Groq: {raw_output[:500]}"
             ) from exc
 
     def generate_questions(

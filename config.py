@@ -17,6 +17,8 @@ class Config:
     R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID")
     R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY")
     R2_BUCKET = os.getenv("R2_BUCKET")
+    GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+    GROQ_MODEL = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
     CORS_ORIGINS = [
         origin.strip()
         for origin in os.getenv(
