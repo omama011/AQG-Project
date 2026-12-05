@@ -17,6 +17,11 @@ class Config:
     R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID")
     R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY")
     R2_BUCKET = os.getenv("R2_BUCKET")
+    CLOUDFLARE_API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN")
+    CLOUDFLARE_EMBEDDING_MODEL = os.getenv(
+        "CLOUDFLARE_EMBEDDING_MODEL",
+        "@cf/baai/bge-base-en-v1.5",
+    )
     GROQ_API_KEY = os.getenv("GROQ_API_KEY")
     GROQ_MODEL = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
     CORS_ORIGINS = [

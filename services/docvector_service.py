@@ -1,12 +1,11 @@
 from sqlalchemy.orm import Session
 import numpy as np
 from config import Config
-from pinecone import Pinecone, ServerlessSpec
+from pinecone import Pinecone
 from langchain_experimental.text_splitter import SemanticChunker
 from langchain_community.document_loaders import (
     PyPDFLoader, Docx2txtLoader,TextLoader,CSVLoader, UnstructuredExcelLoader
 )
-from sentence_transformers import SentenceTransformer
 from models.file_model import FileTypeEnum, DocumentProcessingStatus
 from datetime import datetime
 from pathlib import Path
@@ -15,7 +14,7 @@ from models.file_model import DocFile
 from models.topic_model import Topics
 from services.topic_discovery_service import TopicDiscoveryService
 from schemas import Topic,Chunk
-from langchain_huggingface import HuggingFaceEmbeddings
+from services.cloudflare_embeddings import CloudflareEmbeddings
 from services.r2_storage import R2Storage
 
 class DocumentVectorStore:
@@ -30,12 +29,9 @@ class DocumentVectorStore:
 
         self.index=self.pc.Index(self.index_name)
         
-        # Initialize embeddings
-        #self.embeddings = SentenceTransformer("all-MiniLM-L6-v2")
-        self.embeddings = HuggingFaceEmbeddings(
-                    model_name="BAAI/bge-base-en-v1.5",
-                    encode_kwargs={"normalize_embeddings": True},
-                )
+        # Embeddings run through Cloudflare Workers AI, avoiding a local
+        # PyTorch model in the Render process.
+        self.embeddings = CloudflareEmbeddings()
         
         
         # Text splitter for chunking documents
@@ -93,7 +89,7 @@ class DocumentVectorStore:
             for idx, embedding in enumerate(embeddings):
                 vectors.append({
                     "id": f"file_{file_name}_chunk_{idx}",
-                    "values": embedding.tolist(),
+                    "values": list(embedding),
                     "metadata": {
                         "file_id":file_id,
                         "user_id":user_id,

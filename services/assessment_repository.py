@@ -1,10 +1,5 @@
 from sqlalchemy.orm import Session
-from fastapi import UploadFile,HTTPException,BackgroundTasks
-from utils import generate_unique_filename
-import os
-import shutil
-from models.file_model import DocFile,FileTypeEnum
-from services.docvector_service import DocumentVectorStore
+from fastapi import HTTPException
 from models.assessment_model import AssessmentType, AssessmentStatus, Assessment,AssessmentDocument
 from models.question_model import Question
 from models.options_model import MCQOption
